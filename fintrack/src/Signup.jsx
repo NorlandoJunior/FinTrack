@@ -1,5 +1,6 @@
 
 import React, { useState } from "react";
+import { supabase } from "./lib/supabaseClient";
 
 function Signup() {
   const [formData, setFormData] = useState({
@@ -9,6 +10,10 @@ function Signup() {
     confirmPassword: "",
   });
 
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [loading, setLoading] = useState(false);
+
   const handleChange = (event) => {
     const { name, value } = event.target;
 
@@ -16,11 +21,69 @@ function Signup() {
       ...previous,
       [name]: value,
     }));
+
+    setErrorMessage("");
+    setSuccessMessage("");
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
 
+    setErrorMessage("");
+    setSuccessMessage("");
+
+    const fullName = formData.fullName.trim();
+    const email = formData.email.trim();
+
+    if (!fullName) {
+      setErrorMessage("Please enter your full name.");
+      return;
+    }
+
+    if (formData.password !== formData.confirmPassword) {
+      setErrorMessage("Passwords do not match.");
+      return;
+    }
+
+    if (formData.password.length < 6) {
+      setErrorMessage("Password must contain at least 6 characters.");
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password: formData.password,
+        options: {
+          data: {
+            full_name: fullName,
+          },
+        },
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      if (data.session) {
+        window.location.href = "/dashboard";
+        return;
+      }
+
+      setSuccessMessage(
+        "Account created successfully! Please check your email to confirm your account."
+      );
+    } catch (error) {
+      console.error("Signup error:", error);
+
+      setErrorMessage(
+        error.message || "Unable to create your account. Please try again."
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -32,7 +95,9 @@ function Signup() {
           </a>
 
           <div className="auth-brand-content">
-            <span className="auth-eyebrow">PERSONAL FINANCE MANAGEMENT</span>
+            <span className="auth-eyebrow">
+              PERSONAL FINANCE MANAGEMENT
+            </span>
 
             <h1>
               Take control of your
@@ -119,8 +184,24 @@ function Signup() {
                 />
               </div>
 
-              <button type="submit" className="auth-submit">
-                Create account
+              {errorMessage && (
+                <p className="auth-error" role="alert">
+                  {errorMessage}
+                </p>
+              )}
+
+              {successMessage && (
+                <p className="auth-success" role="status">
+                  {successMessage}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                className="auth-submit"
+                disabled={loading}
+              >
+                {loading ? "Creating account..." : "Create account"}
               </button>
             </form>
 

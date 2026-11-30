@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { supabase } from "./lib/supabaseClient";
 import Signup from "./Signup";
 import Login from "./Login";
 import "./App.css";
@@ -2465,6 +2466,52 @@ function ExpenseManagement({ expenses, setExpenses }) {
 function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+    const currentPath = window.location.pathname;
+
+  const [authLoading, setAuthLoading] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+
+    const checkSession = async () => {
+      const { data, error } = await supabase.auth.getSession();
+
+      if (!mounted) return;
+
+      if (error) {
+        console.error("Session error:", error);
+        setIsAuthenticated(false);
+      } else {
+        setIsAuthenticated(Boolean(data.session));
+      }
+
+      setAuthLoading(false);
+    };
+
+    checkSession();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted) {
+        setIsAuthenticated(Boolean(session));
+        setAuthLoading(false);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated && currentPath === "/dashboard") {
+      window.location.replace("/login");
+    }
+  }, [authLoading, isAuthenticated, currentPath]);
+
   const features = [
     {
       icon: "wallet",
@@ -2499,12 +2546,21 @@ function App() {
     },
   ];
 
-    // Application routes
-   const currentPath = window.location.pathname;
-
    if (currentPath === "/dashboard") {
-   return <Dashboard />;
-   }  
+   if (authLoading) {
+    return (
+      <div className="auth-loading">
+        <p>Verifying your session...</p>
+      </div>
+    );
+    }
+
+  if (!isAuthenticated) {
+    return null;
+  }
+
+  return <Dashboard />;
+  }
 
    if (currentPath === "/signup") {
    return <Signup />;
