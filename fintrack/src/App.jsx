@@ -128,22 +128,53 @@ function isRecurringExpenseComplete(expense) {
 
 
 function Dashboard() {
+  const [userId, setUserId] = useState(null);
+  const [dataLoading, setDataLoading] = useState(true);
+  const [dataError, setDataError] = useState(null);
+
+  // Navigation state
+  const [activeSection, setActiveSection] = useState("dashboard");
+  
+  // =========================================
+  // SIDEBAR STATES
+  // =========================================
   const [expanded, setExpanded] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState("dashboard");
+
+
+// =========================================
+  // USER AUTHENTICATION
+  // =========================================
+  useEffect(() => {
+  async function getAuthenticatedUser() {
+    try {
+      const { data, error } = await supabase.auth.getUser();
+
+      if (error) {
+        throw error;
+      }
+
+      if (!data.user) {
+        throw new Error("User not authenticated.");
+      }
+
+      setUserId(data.user.id);
+    } catch (error) {
+      console.error("Error identifying user:", error);
+      setDataError(error.message);
+    } finally {
+      setDataLoading(false);
+    }
+  }
+
+  getAuthenticatedUser();
+}, []);
 
   // =========================================
   // INCOME MANAGEMENT - STATES
   // =========================================
 
-  const [incomes, setIncomes] = useState(() => {
-    try {
-      const savedIncomes = JSON.parse(localStorage.getItem("fintrack-incomes"));
-      return Array.isArray(savedIncomes) ? savedIncomes : [];
-    } catch {
-      return [];
-    }
-  });
+  const [incomes, setIncomes] = useState([]);
 
   const [incomeForm, setIncomeForm] = useState({
     amount: "",
@@ -201,9 +232,38 @@ function Dashboard() {
     }
   });
 
-  React.useEffect(() => {
-    localStorage.setItem("fintrack-incomes", JSON.stringify(incomes));
-  }, [incomes]);
+  // =========================================
+  // LOAD INCOMES FROM SUPABASE
+  // =========================================
+  useEffect(() => {
+   if (!userId) return;
+
+   async function loadIncomes() {
+    setDataLoading(true);
+    setDataError(null);
+
+    try {
+      const { data, error } = await supabase
+        .from("incomes")
+        .select("*")
+        .eq("user_id", userId)
+        .order("date", { ascending: false });
+
+      if (error) {
+        throw error;
+      }
+
+      setIncomes(data || []);
+    } catch (error) {
+      console.error("Error loading incomes:", error);
+      setDataError(error.message);
+    } finally {
+      setDataLoading(false);
+    }
+  }
+
+  loadIncomes();
+}, [userId]);
 
   React.useEffect(() => {
     localStorage.setItem("fintrack-expenses", JSON.stringify(expenses));
@@ -453,7 +513,9 @@ function Dashboard() {
     { id: "reports", label: "Financial Reports", icon: "reports" },
   ];
 
-  const currentPage = navigation.find((item) => item.id === activeTab);
+  const currentPage = navigation.find(
+  (item) => item.id === activeSection
+   );
 
   const isMobile = () =>
     typeof window !== "undefined" &&
@@ -517,13 +579,13 @@ function Dashboard() {
           {navigation.map((item) => (
             <button
               key={item.id}
-              className={`sidebar-link ${activeTab === item.id ? "active" : ""}`}
+              className={`sidebar-link ${activeSection === item.id ? "active" : ""}`}
               onClick={() => {
-                setActiveTab(item.id);
+                setActiveSection(item.id);
                 setMobileSidebarOpen(false);
               }}
               title={!expanded ? item.label : undefined}
-              aria-current={activeTab === item.id ? "page" : undefined}
+              aria-current={activeSection === item.id ? "page" : undefined}
             >
               <Icon type={item.icon} />
               {expanded && <span>{item.label}</span>}
@@ -572,7 +634,7 @@ function Dashboard() {
             FINANCIAL DASHBOARD
         ===================================== */}
 
-        {activeTab === "dashboard" ? (
+        {activeSection === "dashboard" ? (
           <section className="dashboard-content">
             <div className="welcome-section">
               <div>
@@ -681,7 +743,7 @@ function Dashboard() {
                 <button
                   type="button"
                   className="panel-link-button"
-                  onClick={() => setActiveTab("budget")}
+                  onClick={() => setActiveSection("budget")}
                 >
                   Manage monthly budget
                 </button>
@@ -731,7 +793,7 @@ function Dashboard() {
                 <button
                   type="button"
                   className="panel-link-button"
-                  onClick={() => setActiveTab("upcoming")}
+                  onClick={() => setActiveSection("upcoming")}
                 >
                   Manage upcoming payments
                 </button>
@@ -778,7 +840,7 @@ function Dashboard() {
               </article>
             </div>
           </section>
-        ) : activeTab === "income" ? (
+        ) : activeSection === "income" ? (
           /* =====================================
              INCOME MANAGEMENT
           ===================================== */
