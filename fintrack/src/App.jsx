@@ -4,6 +4,7 @@ import Signup from "./Signup";
 import Login from "./Login";
 import "./App.css";
 import "./index.css";
+import Reports from "./components/Reports";
 
 
 // icons and functions
