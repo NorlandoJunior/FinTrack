@@ -2,11 +2,13 @@
 import { useState } from "react";
 import { supabase } from "./lib/supabaseClient";
 
+// Renders the sign-in form and handles password and Google authentication.
 function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
+  // Starts Supabase OAuth sign-in with Google.
   async function handleGoogleLogin() {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
@@ -20,6 +22,7 @@ function Login() {
     }
   }
 
+  // Authenticates with the submitted email and password.
   async function handleSubmit(event) {
     event.preventDefault();
     setLoading(true);

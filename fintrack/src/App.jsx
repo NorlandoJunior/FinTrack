@@ -7,7 +7,7 @@ import "./index.css";
 import Reports from "./components/Reports";
 
 
-// icons and functions
+// Renders the SVG icon associated with the requested icon type.
 function Icon({ type }) {
   const icons = {
     wallet: (
@@ -79,6 +79,19 @@ function Icon({ type }) {
         <path d="m6 6 12 12M18 6 6 18" />
       </>
     ),
+    logout: (
+      <>
+        <path d="M10 17l5-5-5-5" />
+        <path d="M15 12H3" />
+        <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" />
+      </>
+    ),
+    backup: (
+      <>
+        <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
+        <path d="M5 17v3h14v-3" />
+      </>
+    ),
   };
 
   return (
@@ -99,10 +112,12 @@ function Icon({ type }) {
 }
 
 
+// Displays a consistently styled label above a content section.
 function SectionLabel({ children }) {
   return <div className="section-label">{children}</div>;
 }
 
+// Calculates the next monthly date while handling months with fewer days.
 function getNextMonthlyDueDate(date, dayOfMonth) {
   const [year, month] = date.split("-").map(Number);
   const nextMonth = new Date(Date.UTC(year, month, 1));
@@ -118,6 +133,7 @@ function getNextMonthlyDueDate(date, dayOfMonth) {
   ).padStart(2, "0")}`;
 }
 
+// Checks whether a recurring expense has reached its configured occurrence limit.
 function isRecurringExpenseComplete(expense) {
   const totalOccurrences = Number(expense.totalOccurrences);
   return (
@@ -127,9 +143,37 @@ function isRecurringExpenseComplete(expense) {
   );
 }
 
+const FINANCIAL_BACKUP_TABLES = [
+  {
+    name: "recurring_expenses",
+    label: "Recurring expenses",
+    conflict: "id",
+  },
+  { name: "incomes", label: "Income records", conflict: "id" },
+  { name: "budgets", label: "Monthly budgets", conflict: "user_id,month" },
+  {
+    name: "scheduled_payments",
+    label: "Scheduled payments",
+    conflict: "id",
+  },
+  {
+    name: "installment_purchases",
+    label: "Installment purchases",
+    conflict: "id",
+  },
+  { name: "expenses", label: "Expense records", conflict: "id" },
+  {
+    name: "installment_payments",
+    label: "Installment payments",
+    conflict: "purchase_id,installment_number",
+  },
+];
 
-function Dashboard() {
+
+// Renders the financial dashboard and coordinates user data and navigation.
+function Dashboard({ onLogout, logoutPending, logoutError }) {
   const [userId, setUserId] = useState(null);
+  const [userInitial, setUserInitial] = useState("U");
   const [dataLoading, setDataLoading] = useState(true);
   const [dataError, setDataError] = useState(null);
 
@@ -148,6 +192,7 @@ function Dashboard() {
 // =========================================
 
 useEffect(() => {
+  // Loads the authenticated user's identity and initials for the dashboard.
   async function getAuthenticatedUser() {
     try {
       const { data, error } = await supabase.auth.getUser();
@@ -159,6 +204,14 @@ useEffect(() => {
       }
 
       setUserId(data.user.id);
+      const displayName =
+        data.user.user_metadata?.full_name ||
+        data.user.user_metadata?.name ||
+        data.user.email ||
+        "";
+      setUserInitial(
+        Array.from(displayName.trim())[0]?.toLocaleUpperCase("pt-BR") || "U"
+      );
     } catch (error) {
       console.error("Error identifying user:", error);
       setDataError(error.message);
@@ -192,6 +245,7 @@ useEffect(() => {
 useEffect(() => {
   if (!userId) return;
 
+  // Loads the user's expenses and adapts payment method fields for the UI.
   async function loadExpenses() {
     try {
       const { data, error } = await supabase
@@ -224,6 +278,7 @@ useEffect(() => {
 useEffect(() => {
   if (!userId) return;
 
+  // Loads scheduled payments and maps database fields to the dashboard model.
   async function loadScheduledPayments() {
     try {
       const { data, error } = await supabase
@@ -257,6 +312,7 @@ useEffect(() => {
   useEffect(() => {
     if (!userId) return;
 
+    // Loads the spending limit configured for the current month.
     async function loadMonthlyBudget() {
       const currentMonth = new Date();
       const monthStart = new Date(
@@ -299,6 +355,7 @@ useEffect(() => {
   React.useEffect(() => {
   if (!userId) return;
 
+    // Loads active recurring expenses for the authenticated user.
   async function loadRecurringExpenses() {
     try {
       const { data, error } = await supabase
@@ -351,6 +408,7 @@ useEffect(() => {
   useEffect(() => {
    if (!userId) return;
 
+   // Loads the user's income records and updates the loading state.
    async function loadIncomes() {
     setDataLoading(true);
     setDataError(null);
@@ -430,6 +488,7 @@ useEffect(() => {
   React.useEffect(() => {
     recurringDataRef.current = { expenses, recurringExpenses };
 
+    // Creates overdue recurring expenses and advances their next due dates.
     function processDueRecurringExpenses() {
       const currentDate = new Date();
       const processingMonth = `${currentDate.getFullYear()}-${String(
@@ -525,6 +584,7 @@ useEffect(() => {
   }, [expenses, recurringExpenses]);
 
  
+  // Saves or updates the current month's spending limit.
   async function handleSaveBudget(event) {
     event.preventDefault();
 
@@ -567,6 +627,7 @@ useEffect(() => {
   }
 
 
+  // Clears the income form and exits edit mode.
   function resetIncomeForm() {
     setIncomeForm({
       amount: "",
@@ -578,6 +639,7 @@ useEffect(() => {
   }
 
   
+// Creates a new income record or saves changes to the record being edited.
 async function handleAddIncome(event) {
   event.preventDefault();
 
@@ -632,6 +694,7 @@ async function handleAddIncome(event) {
   }
 }
 
+// Copies the selected income record into the edit form.
 function handleEditIncome(income) {
   setEditingIncomeId(income.id);
 
@@ -643,6 +706,7 @@ function handleEditIncome(income) {
   });
 }
 
+// Confirms and deletes an income record from the database and local state.
 async function handleDeleteIncome(incomeId) {
   if (!window.confirm("Delete this income? This action cannot be undone.")) {
     return;
@@ -691,12 +755,14 @@ async function handleDeleteIncome(incomeId) {
     { id: "upcoming", label: "Upcoming Payments", icon: "calendar" },
     { id: "recurring", label: "Recurring Expenses", icon: "repeat" },
     { id: "reports", label: "Financial Reports", icon: "reports" },
+    { id: "backup", label: "Backup & Transfer", icon: "backup" },
   ];
 
   const currentPage = navigation.find(
   (item) => item.id === activeSection
    );
 
+  // Determines whether the current viewport uses the mobile layout.
   const isMobile = () =>
     typeof window !== "undefined" &&
     window.matchMedia("(max-width: 760px)").matches;
@@ -805,10 +871,31 @@ async function handleDeleteIncome(incomeId) {
           </div>
 
           <div className="dashboard-user">
-            <div className="user-avatar">N</div>
-            {expanded && <span>My Account</span>}
+            <div className="user-avatar" aria-label="User profile initial">
+              {userInitial}
+            </div>
+            {expanded && <span className="dashboard-user-label">My Account</span>}
+            <button
+              type="button"
+              className="logout-button"
+              onClick={onLogout}
+              disabled={logoutPending}
+              aria-label={logoutPending ? "Signing out" : "Log out"}
+              title={logoutPending ? "Signing out" : "Log out"}
+            >
+              <Icon type="logout" />
+              {expanded && (
+                <span>{logoutPending ? "Signing out..." : "Logout"}</span>
+              )}
+            </button>
           </div>
         </header>
+
+        {logoutError && (
+          <div className="logout-error" role="alert">
+            {logoutError}
+          </div>
+        )}
 
         {/* =====================================
             FINANCIAL DASHBOARD
@@ -1255,6 +1342,9 @@ async function handleDeleteIncome(incomeId) {
         ) : activeSection === "reports" ? (
             <Reports/>
 
+        ) : activeSection === "backup" ? (
+          <FinancialBackupManagement userId={userId} />
+
         ) : (
           /* =====================================
              OTHER SECTIONS - UNDER DEVELOPMENT
@@ -1278,6 +1368,283 @@ async function handleDeleteIncome(incomeId) {
   );
 }
 
+// Provides JSON export and import for the authenticated user's financial data.
+function FinancialBackupManagement({ userId }) {
+  const [busy, setBusy] = useState(false);
+  const [statusMessage, setStatusMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [importedCounts, setImportedCounts] = useState(null);
+
+  // Loads every row from a table in pages to avoid response-size limits.
+  async function loadAllRows(tableName) {
+    const pageSize = 1000;
+    const rows = [];
+    let offset = 0;
+
+    while (true) {
+      const { data, error } = await supabase
+        .from(tableName)
+        .select("*")
+        .eq("user_id", userId)
+        .range(offset, offset + pageSize - 1);
+
+      if (error) throw error;
+
+      rows.push(...(data || []));
+      if (!data || data.length < pageSize) return rows;
+      offset += pageSize;
+    }
+  }
+
+  // Builds and downloads a JSON backup containing the user's financial records.
+  async function handleExport() {
+    if (!userId) {
+      setErrorMessage("Your account is not ready yet. Please try again.");
+      return;
+    }
+
+    setBusy(true);
+    setErrorMessage("");
+    setStatusMessage("");
+
+    try {
+      const tables = {};
+      for (const table of FINANCIAL_BACKUP_TABLES) {
+        const rows = await loadAllRows(table.name);
+        tables[table.name] = rows.map((row) => {
+          const record = { ...row };
+          delete record.user_id;
+          return record;
+        });
+      }
+
+      const backup = {
+        format: "fintrack-financial-backup",
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        tables,
+      };
+      const file = new Blob([JSON.stringify(backup, null, 2)], {
+        type: "application/json",
+      });
+      const downloadUrl = URL.createObjectURL(file);
+      const downloadLink = document.createElement("a");
+      downloadLink.href = downloadUrl;
+      downloadLink.download = `fintrack-backup-${new Date()
+        .toISOString()
+        .slice(0, 10)}.json`;
+      document.body.appendChild(downloadLink);
+      downloadLink.click();
+      downloadLink.remove();
+      URL.revokeObjectURL(downloadUrl);
+
+      const recordCount = Object.values(tables).reduce(
+        (total, records) => total + records.length,
+        0
+      );
+      setStatusMessage(
+        `Backup downloaded with ${recordCount} financial records.`
+      );
+    } catch (error) {
+      console.error("Error exporting financial backup:", error);
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Could not create the backup. Please try again."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Validates a selected backup file and merges its records into the account.
+  async function handleImport(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    if (!userId) {
+      setErrorMessage("Your account is not ready yet. Please try again.");
+      return;
+    }
+
+    setBusy(true);
+    setErrorMessage("");
+    setStatusMessage("");
+    setImportedCounts(null);
+    let currentTableLabel = "backup file";
+
+    try {
+      const backup = JSON.parse(await file.text());
+      if (
+        backup?.format !== "fintrack-financial-backup" ||
+        backup?.version !== 1 ||
+        !backup.tables ||
+        typeof backup.tables !== "object"
+      ) {
+        throw new Error(
+          "This file is not a supported FinTrack financial backup."
+        );
+      }
+
+      for (const table of FINANCIAL_BACKUP_TABLES) {
+        const records = backup.tables[table.name];
+        if (!Array.isArray(records)) {
+          throw new Error(`The backup is missing the ${table.label} data.`);
+        }
+        if (
+          records.some(
+            (record) =>
+              !record ||
+              typeof record !== "object" ||
+              Array.isArray(record)
+          )
+        ) {
+          throw new Error(`The ${table.label} data is not valid.`);
+        }
+      }
+
+      const totalRecords = FINANCIAL_BACKUP_TABLES.reduce(
+        (total, table) => total + backup.tables[table.name].length,
+        0
+      );
+      const confirmed = window.confirm(
+        `Merge ${totalRecords} records from this backup into the signed-in account? Existing records will not be deleted.`
+      );
+      if (!confirmed) return;
+
+      const importedCounts = {};
+      for (const table of FINANCIAL_BACKUP_TABLES) {
+        currentTableLabel = table.label;
+        const records = backup.tables[table.name];
+        importedCounts[table.name] = records.length;
+
+        for (let offset = 0; offset < records.length; offset += 100) {
+          const batch = records
+            .slice(offset, offset + 100)
+            .map((record) => ({ ...record, user_id: userId }));
+          const { error } = await supabase
+            .from(table.name)
+            .upsert(batch, { onConflict: table.conflict });
+
+          if (error) throw error;
+        }
+      }
+
+      setImportedCounts(importedCounts);
+      setStatusMessage(
+        `Imported ${totalRecords} records. Reload the dashboard to see them.`
+      );
+    } catch (error) {
+      console.error(`Error importing ${currentTableLabel}:`, error);
+      setErrorMessage(
+        `${
+          error instanceof Error ? error.message : "The backup could not be imported."
+        } Previously processed data may already be imported; you can safely retry this backup.`
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="dashboard-content income-content backup-content">
+      <div className="income-welcome">
+        <div>
+          <span className="income-eyebrow">YOUR FINANCIAL DATA</span>
+          <h2>Backup &amp; transfer</h2>
+          <p>
+            Save a copy of your finances or transfer them to another device.
+          </p>
+        </div>
+        <span className="demo-label">ACCOUNT BACKUP</span>
+      </div>
+
+      <div className="backup-card-grid">
+        <article className="dashboard-panel backup-card">
+          <div className="backup-card-icon">
+            <Icon type="backup" />
+          </div>
+          <h3>Download a backup</h3>
+          <p>
+            Export income, expenses, budgets, recurring bills, scheduled
+            payments, and installment plans to a JSON file.
+          </p>
+          <button
+            type="button"
+            className="add-payment-button"
+            onClick={handleExport}
+            disabled={busy}
+          >
+            {busy ? "Working..." : "Download backup"}
+          </button>
+        </article>
+
+        <article className="dashboard-panel backup-card">
+          <div className="backup-card-icon">
+            <Icon type="wallet" />
+          </div>
+          <h3>Restore on this device</h3>
+          <p>
+            Choose a FinTrack JSON backup. Its records will be merged into the
+            account currently signed in, without deleting existing data.
+          </p>
+          <label className="add-payment-button backup-file-button">
+            Choose backup file
+            <input
+              type="file"
+              accept=".json,application/json"
+              onChange={handleImport}
+              disabled={busy}
+              aria-label="Choose a FinTrack JSON backup"
+            />
+          </label>
+        </article>
+      </div>
+
+      <article className="dashboard-panel backup-instructions">
+        <div className="panel-heading">
+          <div>
+            <h3>Move your data to another device</h3>
+            <p>Your backup file contains financial records, not your password.</p>
+          </div>
+          <Icon type="future" />
+        </div>
+        <ol>
+          <li>Download the JSON backup on the device with your financial data.</li>
+          <li>Transfer the file securely to the other device.</li>
+          <li>Sign in to the same FinTrack account and choose the backup file.</li>
+        </ol>
+        <p className="backup-merge-note">
+          Import merges records and keeps existing data. Re-importing the same
+          backup updates matching records rather than creating duplicate copies.
+        </p>
+      </article>
+
+      {statusMessage && (
+        <div className="backup-status" role="status">
+          <span>{statusMessage}</span>
+          {importedCounts && (
+            <button
+              type="button"
+              className="backup-refresh-button"
+              onClick={() => window.location.reload()}
+            >
+              Reload dashboard
+            </button>
+          )}
+        </div>
+      )}
+      {errorMessage && (
+        <div className="backup-error" role="alert">
+          {errorMessage}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// Displays monthly budget usage and the form for setting its spending limit.
 function BudgetManagement({
   budgetForm,
   setBudgetForm,
@@ -1392,12 +1759,14 @@ function BudgetManagement({
   );
 }
 
+// Manages installment purchases, payment schedules, and payment status.
  function InstallmentManagement({
   purchases,
   setPurchases,
   today,
   userId,
   }) {
+  // Creates the initial values for the installment purchase form.
   const createEmptyForm = () => ({
     description: "",
     totalAmount: "",
@@ -1414,9 +1783,10 @@ function BudgetManagement({
 React.useEffect(() => {
   if (!userId) return;
 
+  // Loads installment purchases and associates each purchase with its payments.
   async function loadInstallmentPurchases() {
     try {
-      // 1. Buscar compras parceladas
+      // Load the installment purchases.
       const { data: purchasesData, error: purchasesError } = await supabase
         .from("installment_purchases")
         .select("*")
@@ -1425,7 +1795,7 @@ React.useEffect(() => {
 
       if (purchasesError) throw purchasesError;
 
-      // 2. Buscar parcelas
+      // Load the individual installment payments.
       const { data: paymentsData, error: paymentsError } = await supabase
         .from("installment_payments")
         .select("*")
@@ -1434,7 +1804,7 @@ React.useEffect(() => {
 
       if (paymentsError) throw paymentsError;
 
-      // 3. Associar parcelas às respectivas compras
+      // Associate each payment with its corresponding purchase.
       const formattedPurchases = (purchasesData || []).map((purchase) => {
         const purchasePayments = (paymentsData || []).filter(
           (payment) => payment.purchase_id === purchase.id
@@ -1467,12 +1837,14 @@ React.useEffect(() => {
   loadInstallmentPurchases();
 }, [userId, setPurchases]);
 
+  // Formats a numeric value as Brazilian currency.
   const formatCurrency = (value) =>
     Number(value).toLocaleString("pt-BR", {
       style: "currency",
       currency: "BRL",
     });
 
+  // Adds months to a date while keeping the day within the target month.
   function addMonths(dateString, monthsToAdd) {
     const [year, month, day] = dateString.split("-").map(Number);
     const targetMonth = month - 1 + monthsToAdd;
@@ -1485,6 +1857,7 @@ React.useEffect(() => {
     ).padStart(2, "0")}`;
   }
 
+  // Splits a purchase total into dated installments, preserving cent values.
   function buildInstallments(purchase) {
     const count = Number(purchase.installmentsCount);
     const totalCents = Math.round(Number(purchase.totalAmount) * 100);
@@ -1518,11 +1891,13 @@ React.useEffect(() => {
   );
   const nextInstallment = pendingInstallments.find((item) => item.date >= today);
 
+  // Clears the purchase form and exits edit mode.
   function resetForm() {
     setPurchaseForm(createEmptyForm());
     setEditingPurchaseId(null);
   }
 
+  // Creates or updates a purchase and synchronizes its payment schedule.
   async function handleSavePurchase(event) {
   event.preventDefault();
 
@@ -1679,7 +2054,7 @@ React.useEffect(() => {
 }
 
 
-  // EDIT PURCHASE
+  // Loads a purchase into the form so its details can be edited.
   function handleEditPurchase(purchase) {
     setPurchaseForm({
       description: purchase.description,
@@ -1692,7 +2067,7 @@ React.useEffect(() => {
     setEditingPurchaseId(purchase.id);
   }
 
-  // DELETE PURCHASE
+  // Confirms and deletes a purchase and its associated payments.
   async function handleDeletePurchase(purchaseId) {
     if (
       !window.confirm(
@@ -1739,7 +2114,7 @@ React.useEffect(() => {
     }
   }
 
-  // MARK INSTALLMENT AS PAID / UNDO
+  // Marks an installment as paid or reverts its paid status.
   async function toggleInstallmentPaid(purchaseId, installmentNumber) {
     if (!userId) {
       alert("User not authenticated.");
@@ -2078,6 +2453,7 @@ React.useEffect(() => {
 }
 
 
+// Displays, creates, edits, and deletes scheduled payments.
 function UpcomingPaymentsManagement({
   payments,
   setPayments,
@@ -2085,6 +2461,7 @@ function UpcomingPaymentsManagement({
   today,
   userId,
 }) {
+  // Creates the initial values for the scheduled payment form.
   const createEmptyForm = () => ({
     description: "",
     amount: "",
@@ -2095,13 +2472,13 @@ function UpcomingPaymentsManagement({
   const [paymentForm, setPaymentForm] = useState(createEmptyForm);
   const [editingPaymentId, setEditingPaymentId] = useState(null);
 
-  // RESET FORM
+  // Clears the payment form and exits edit mode.
   function resetForm() {
     setPaymentForm(createEmptyForm());
     setEditingPaymentId(null);
   }
 
-  // EDIT PAYMENT
+  // Loads a scheduled payment into the form for editing.
   function handleEditPayment(payment) {
     setPaymentForm({
       description: payment.description,
@@ -2113,7 +2490,7 @@ function UpcomingPaymentsManagement({
     setEditingPaymentId(payment.id);
   }
 
-  // SAVE OR UPDATE PAYMENT
+  // Creates a scheduled payment or saves changes to the selected payment.
   async function handleSavePayment(event) {
     event.preventDefault();
 
@@ -2195,7 +2572,7 @@ function UpcomingPaymentsManagement({
     }
   }
 
-  // DELETE PAYMENT
+  // Confirms and deletes a scheduled payment.
   async function handleDeletePayment(paymentId) {
     if (!window.confirm("Delete this scheduled payment?")) {
       return;
@@ -2236,7 +2613,7 @@ function UpcomingPaymentsManagement({
     }
   }
 
-  // SORT PAYMENTS
+  // Combines scheduled and recurring payments in due-date order.
   const sortedPayments = [
     ...payments,
     ...recurringExpenses.map((expense) => ({
@@ -2452,12 +2829,14 @@ function UpcomingPaymentsManagement({
 }
 
 
+// Displays and manages recurring expense schedules and their duration.
 function RecurringExpensesManagement({
   recurringExpenses,
   setRecurringExpenses,
   today,
   userId,
 }) {
+  // Creates the initial values for the recurring expense form.
   const createEmptyForm = () => ({
     description: "",
     amount: "",
@@ -2480,11 +2859,13 @@ function RecurringExpensesManagement({
     a.nextDueDate.localeCompare(b.nextDueDate)
   );
 
+  // Clears the recurring expense form and exits edit mode.
   function resetForm() {
     setRecurringForm(createEmptyForm());
     setEditingRecurringId(null);
   }
 
+  // Creates or updates a monthly recurring expense schedule.
   async function handleSaveRecurringExpense(event) {
   event.preventDefault();
 
@@ -2568,6 +2949,7 @@ function RecurringExpensesManagement({
   }
 }
 
+  // Loads a recurring expense into the form for editing.
   function handleEditRecurringExpense(expense) {
     setRecurringForm({
       description: expense.description,
@@ -2584,6 +2966,7 @@ function RecurringExpensesManagement({
     document.getElementById("recurring-expense-description")?.focus();
   }
 
+  // Deletes a recurring schedule while preserving expenses already generated.
   async function handleDeleteRecurringExpense(expenseId) {
   if (
     !window.confirm(
@@ -2910,7 +3293,9 @@ function RecurringExpensesManagement({
 // EXPENSE MANAGEMENT COMPONENT  
 //====================================================
 
+// Displays expense totals and supports creating, editing, and deleting expenses.
 function ExpenseManagement({ expenses, setExpenses, userId }) {
+  // Creates the initial values for the expense form.
   const createEmptyForm = () => ({
     amount: "",
     description: "",
@@ -2927,11 +3312,13 @@ function ExpenseManagement({ expenses, setExpenses, userId }) {
     0
   );
 
+  // Clears the expense form and exits edit mode.
   function resetForm() {
     setExpenseForm(createEmptyForm());
     setEditingExpenseId(null);
   }
   
+  // Creates a new expense or saves changes to the selected expense.
   async function handleSaveExpense(event) {
     event.preventDefault();
 
@@ -2990,6 +3377,7 @@ function ExpenseManagement({ expenses, setExpenses, userId }) {
     }
   }
 
+  // Loads an expense into the form for editing.
   function handleEditExpense(expense) {
     setExpenseForm({
       amount: String(expense.amount),
@@ -3003,6 +3391,7 @@ function ExpenseManagement({ expenses, setExpenses, userId }) {
     document.getElementById("expense-description")?.focus();
   }
 
+  // Confirms and deletes an expense from the database and local state.
   async function handleDeleteExpense(expenseId) {
     if (!window.confirm("Delete this expense? This action cannot be undone.")) {
       return;
@@ -3251,17 +3640,37 @@ function ExpenseManagement({ expenses, setExpenses, userId }) {
   );
 }
 
+// Selects the app page and manages authentication and sign-out state.
 function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-    const currentPath = window.location.pathname;
+  const currentPath = window.location.pathname;
 
   const [authLoading, setAuthLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [logoutPending, setLogoutPending] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+
+  // Signs out the current user and exposes any sign-out error.
+  async function handleLogout() {
+    setLogoutPending(true);
+    setLogoutError("");
+
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+    } catch (error) {
+      console.error("Logout error:", error);
+      setLogoutError(
+        error instanceof Error ? error.message : "Unable to log out. Please try again."
+      );
+      setLogoutPending(false);
+    }
+  }
 
   useEffect(() => {
     let mounted = true;
 
+    // Checks the saved session when the app starts.
     const checkSession = async () => {
       const { data, error } = await supabase.auth.getSession();
 
@@ -3347,7 +3756,13 @@ function App() {
     return null;
   }
 
-  return <Dashboard />;
+  return (
+    <Dashboard
+      onLogout={handleLogout}
+      logoutPending={logoutPending}
+      logoutError={logoutError}
+    />
+  );
   }
 
    if (currentPath === "/signup") {
@@ -3447,11 +3862,27 @@ function App() {
           </div>
         </section>
 
-        {/* APP IMAGE PLACEHOLDER */}
         <section className="app-preview">
-          <div className="image-placeholder">
-            <span>APP Image</span>
-            <small>Replace this placeholder with your app screenshot</small>
+          <div className="app-preview-heading">
+            <span className="app-preview-eyebrow">A CLOSER LOOK</span>
+            <h2>Your finances, all in one place.</h2>
+            <p>A preview of the tools that help you stay in control.</p>
+          </div>
+          <div className="app-preview-window">
+            <div className="app-preview-toolbar" aria-hidden="true">
+              <div className="app-preview-dots">
+                <span />
+                <span />
+                <span />
+              </div>
+              <span className="app-preview-address">fintrack.app/dashboard</span>
+              <span className="app-preview-toolbar-mark">F</span>
+            </div>
+            <img
+              className="app-preview-image"
+              src="/appimage.png"
+              alt="Preview of the FinTrack financial dashboard"
+            />
           </div>
         </section>
 

@@ -2,6 +2,7 @@
 import React, { useState } from "react";
 import { supabase } from "./lib/supabaseClient";
 
+// Renders the registration form and manages account creation feedback.
 function Signup() {
   const [formData, setFormData] = useState({
     fullName: "",
@@ -14,6 +15,7 @@ function Signup() {
   const [successMessage, setSuccessMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
+  // Updates the matching form field and clears previous feedback.
   const handleChange = (event) => {
     const { name, value } = event.target;
 
@@ -26,6 +28,7 @@ function Signup() {
     setSuccessMessage("");
   };
 
+  // Validates registration details and creates a Supabase account.
   const handleSubmit = async (event) => {
     event.preventDefault();
 

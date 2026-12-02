@@ -1,6 +1,7 @@
 
 import { supabase } from "../lib/supabaseClient";
 
+// Returns the authenticated user's expense totals grouped by category for a month.
 export async function fetchSpendingByCategory(month) {
   const {
     data: { user },
@@ -38,6 +39,7 @@ export async function fetchSpendingByCategory(month) {
     .sort((a, b) => b.total - a.total);
 }
 
+// Returns monthly expense totals for the requested number of recent months.
 export async function fetchMonthlyComparison(months = 6) {
   const {
     data: { user },
