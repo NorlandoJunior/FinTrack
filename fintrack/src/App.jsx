@@ -1250,7 +1250,11 @@ async function handleDeleteIncome(incomeId) {
             recurringExpenses={recurringExpenses}
             setRecurringExpenses={setRecurringExpenses}
             today={today}
-            userId={userId}/>
+            userId={userId}
+            />
+        ) : activeSection === "reports" ? (
+            <Reports/>
+
         ) : (
           /* =====================================
              OTHER SECTIONS - UNDER DEVELOPMENT
