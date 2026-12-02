@@ -6,7 +6,7 @@ import "./App.css";
 import "./index.css";
 
 
-// Ícones das funcionalidades
+// icons and functions
 function Icon({ type }) {
   const icons = {
     wallet: (
@@ -97,7 +97,7 @@ function Icon({ type }) {
   );
 }
 
-// Componente para os pequenos títulos das seções
+
 function SectionLabel({ children }) {
   return <div className="section-label">{children}</div>;
 }
@@ -143,16 +143,15 @@ function Dashboard() {
 
 
 // =========================================
-  // USER AUTHENTICATION
-  // =========================================
-  useEffect(() => {
+// USER AUTHENTICATION
+// =========================================
+
+useEffect(() => {
   async function getAuthenticatedUser() {
     try {
       const { data, error } = await supabase.auth.getUser();
 
-      if (error) {
-        throw error;
-      }
+      if (error) throw error;
 
       if (!data.user) {
         throw new Error("User not authenticated.");
@@ -162,7 +161,6 @@ function Dashboard() {
     } catch (error) {
       console.error("Error identifying user:", error);
       setDataError(error.message);
-    } finally {
       setDataLoading(false);
     }
   }
@@ -184,53 +182,167 @@ function Dashboard() {
   });
   const [editingIncomeId, setEditingIncomeId] = useState(null);
 
-  const [expenses, setExpenses] = useState(() => {
-    try {
-      const savedExpenses = JSON.parse(localStorage.getItem("fintrack-expenses"));
-      return Array.isArray(savedExpenses) ? savedExpenses : [];
-    } catch {
-      return [];
-    }
-  });
+  const [expenses, setExpenses] = useState([]);
 
-  const [monthlyBudget, setMonthlyBudget] = useState(() => {
-    const savedBudget = Number(localStorage.getItem("fintrack-monthly-budget"));
-    return Number.isFinite(savedBudget) && savedBudget > 0 ? savedBudget : 0;
-  });
-  const [budgetForm, setBudgetForm] = useState(() => {
-    const savedBudget = Number(localStorage.getItem("fintrack-monthly-budget"));
-    return Number.isFinite(savedBudget) && savedBudget > 0 ? String(savedBudget) : "";
-  });
-  const [scheduledPayments, setScheduledPayments] = useState(() => {
+// =========================================
+// LOAD EXPENSES FROM SUPABASE
+// =========================================
+
+useEffect(() => {
+  if (!userId) return;
+
+  async function loadExpenses() {
     try {
-      const savedPayments = JSON.parse(localStorage.getItem("fintrack-scheduled-payments"));
-      return Array.isArray(savedPayments) ? savedPayments : [];
-    } catch {
-      return [];
+      const { data, error } = await supabase
+        .from("expenses")
+        .select("*")
+        .eq("user_id", userId)
+        .order("date", { ascending: false });
+
+      if (error) throw error;
+
+      const formattedExpenses = (data || []).map((expense) => ({
+        ...expense,
+        paymentMethod: expense.payment_method,
+      }));
+
+      setExpenses(formattedExpenses);
+    } catch (error) {
+      console.error("Error loading expenses:", error);
+      setDataError(error.message);
     }
-  });
-  const [recurringExpenses, setRecurringExpenses] = useState(() => {
+  }
+
+  loadExpenses();
+}, [userId]);
+
+// =========================================
+// LOAD SCHEDULED PAYMENTS FROM SUPABASE
+// =========================================
+
+useEffect(() => {
+  if (!userId) return;
+
+  async function loadScheduledPayments() {
     try {
-      const savedRecurringExpenses = JSON.parse(
-        localStorage.getItem("fintrack-recurring-expenses")
-      );
-      return Array.isArray(savedRecurringExpenses)
-        ? savedRecurringExpenses
-        : [];
-    } catch {
-      return [];
+      const { data, error } = await supabase
+        .from("scheduled_payments")
+        .select("*")
+        .eq("user_id", userId)
+        .order("due_date", { ascending: true });
+
+      if (error) throw error;
+
+      const formattedPayments = (data || []).map((payment) => ({
+        ...payment,
+        date: payment.due_date,
+        paymentMethod: payment.payment_method,
+      }));
+
+      setScheduledPayments(formattedPayments);
+    } catch (error) {
+      console.error("Error loading scheduled payments:", error);
+      setDataError(error.message);
     }
-  });
+  }
+
+  loadScheduledPayments();
+}, [userId]);
+
+
+  // =========================================
+  // LOAD MONTHLY BUDGET FROM SUPABASE
+  // =========================================
+  useEffect(() => {
+    if (!userId) return;
+
+    async function loadMonthlyBudget() {
+      const currentMonth = new Date();
+      const monthStart = new Date(
+        currentMonth.getFullYear(),
+        currentMonth.getMonth(),
+        1
+      )
+        .toISOString()
+        .slice(0, 10);
+
+      try {
+        const { data, error } = await supabase
+          .from("budgets")
+          .select("*")
+          .eq("user_id", userId)
+          .eq("month", monthStart)
+          .maybeSingle();
+
+        if (error) throw error;
+
+        if (data) {
+          setMonthlyBudget(Number(data.amount));
+          setBudgetForm(String(data.amount));
+        } else {
+          setMonthlyBudget(0);
+          setBudgetForm("");
+        }
+      } catch (error) {
+        console.error("Error loading monthly budget:", error);
+        setDataError(error.message);
+      }
+    }
+
+    loadMonthlyBudget();
+  }, [userId]);
+
+  //========================================
+  // LOAD RECURRING EXPENSES FROM SUPABASE  
+  //========================================
+  React.useEffect(() => {
+  if (!userId) return;
+
+  async function loadRecurringExpenses() {
+    try {
+      const { data, error } = await supabase
+        .from("recurring_expenses")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("is_active", true)
+        .order("next_due_date", { ascending: true });
+
+      if (error) throw error;
+
+      const formattedExpenses = (data || []).map((expense) => ({
+        ...expense,
+        nextDueDate: expense.next_due_date,
+        totalOccurrences: expense.total_occurrences,
+        occurrencesCreated: expense.occurrences_created,
+        dayOfMonth: expense.day_of_month,
+        paymentMethod: expense.payment_method,
+      }));
+
+      setRecurringExpenses(formattedExpenses);
+    } catch (error) {
+      console.error("Error loading recurring expenses:", error);
+      setDataError(error.message);
+    }
+  }
+
+  loadRecurringExpenses();
+}, [userId]);
+
+
+// =========================================
+// BUDGET MANAGEMENT - STATES
+// =========================================  
+
+  const [monthlyBudget, setMonthlyBudget] = useState(0);
+  const [budgetForm, setBudgetForm] = useState("");
+  
+  const [scheduledPayments, setScheduledPayments] = useState([]);
+
+  const [recurringExpenses, setRecurringExpenses] = useState([]);
+
   const recurringDataRef = React.useRef({ expenses, recurringExpenses });
 
-  const [installmentPurchases, setInstallmentPurchases] = useState(() => {
-    try {
-      const savedPurchases = JSON.parse(localStorage.getItem("fintrack-installments"));
-      return Array.isArray(savedPurchases) ? savedPurchases : [];
-    } catch {
-      return [];
-    }
-  });
+  const [installmentPurchases, setInstallmentPurchases] = useState([]);
 
   // =========================================
   // LOAD INCOMES FROM SUPABASE
@@ -265,34 +377,6 @@ function Dashboard() {
   loadIncomes();
 }, [userId]);
 
-  React.useEffect(() => {
-    localStorage.setItem("fintrack-expenses", JSON.stringify(expenses));
-  }, [expenses]);
-
-  React.useEffect(() => {
-    localStorage.setItem("fintrack-monthly-budget", String(monthlyBudget));
-  }, [monthlyBudget]);
-
-  React.useEffect(() => {
-    localStorage.setItem(
-      "fintrack-scheduled-payments",
-      JSON.stringify(scheduledPayments)
-    );
-  }, [scheduledPayments]);
-
-  React.useEffect(() => {
-    localStorage.setItem(
-      "fintrack-recurring-expenses",
-      JSON.stringify(recurringExpenses)
-    );
-  }, [recurringExpenses]);
-
-  React.useEffect(() => {
-    localStorage.setItem(
-      "fintrack-installments",
-      JSON.stringify(installmentPurchases)
-    );
-  }, [installmentPurchases]);
 
   const totalIncome = incomes.reduce(
     (total, income) => total + Number(income.amount),
@@ -439,10 +523,48 @@ function Dashboard() {
     };
   }, [expenses, recurringExpenses]);
 
-  function handleSaveBudget(event) {
+ 
+  async function handleSaveBudget(event) {
     event.preventDefault();
-    setMonthlyBudget(Number(budgetForm));
+
+    if (!userId) {
+      setDataError("User not authenticated.");
+      return;
+    }
+
+    const currentMonth = new Date();
+    const monthStart = new Date(
+      currentMonth.getFullYear(),
+      currentMonth.getMonth(),
+      1
+    )
+      .toISOString()
+      .slice(0, 10);
+
+    const budgetData = {
+      user_id: userId,
+      amount: Number(budgetForm),
+      month: monthStart,
+    };
+
+    try {
+      const { data, error } = await supabase
+        .from("budgets")
+        .upsert(budgetData, { onConflict: "user_id,month" })
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      setMonthlyBudget(Number(data.amount));
+      setBudgetForm(String(data.amount));
+      setDataError(null);
+    } catch (error) {
+      console.error("Error saving monthly budget:", error);
+      setDataError(error.message);
+    }
   }
+
 
   function resetIncomeForm() {
     setIncomeForm({
@@ -454,40 +576,92 @@ function Dashboard() {
     setEditingIncomeId(null);
   }
 
-  function handleAddIncome(event) {
-    event.preventDefault();
+  
+async function handleAddIncome(event) {
+  event.preventDefault();
 
+  if (!userId) {
+    setDataError("User not authenticated.");
+    return;
+  }
+
+  setDataError(null);
+
+  const incomeData = {
+    user_id: userId,
+    description: incomeForm.description,
+    amount: Number(incomeForm.amount),
+    category: incomeForm.category,
+    date: incomeForm.date,
+  };
+
+  try {
     if (editingIncomeId) {
+      const { data, error } = await supabase
+        .from("incomes")
+        .update(incomeData)
+        .eq("id", editingIncomeId)
+        .eq("user_id", userId)
+        .select()
+        .single();
+
+      if (error) throw error;
+
       setIncomes((previousIncomes) =>
         previousIncomes.map((income) =>
-          income.id === editingIncomeId ? { ...income, ...incomeForm } : income
+          income.id === editingIncomeId ? data : income
         )
       );
     } else {
-      setIncomes((previousIncomes) => [
-        ...previousIncomes,
-        { id: crypto.randomUUID(), ...incomeForm },
-      ]);
+      const { data, error } = await supabase
+        .from("incomes")
+        .insert(incomeData)
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      setIncomes((previousIncomes) => [data, ...previousIncomes]);
     }
 
     resetIncomeForm();
+  } catch (error) {
+    console.error("Error saving income:", error);
+    setDataError(error.message);
+  }
+}
+
+function handleEditIncome(income) {
+  setEditingIncomeId(income.id);
+
+  setIncomeForm({
+    description: income.description,
+    amount: String(income.amount),
+    category: income.category || "",
+    date: income.date,
+  });
+}
+
+async function handleDeleteIncome(incomeId) {
+  if (!window.confirm("Delete this income? This action cannot be undone.")) {
+    return;
   }
 
-  function handleEditIncome(income) {
-    setIncomeForm({
-      amount: income.amount,
-      description: income.description,
-      category: income.category,
-      date: income.date,
-    });
-    setEditingIncomeId(income.id);
-    document.getElementById("income-description")?.focus();
+  if (!userId) {
+    setDataError("User not authenticated.");
+    return;
   }
 
-  function handleDeleteIncome(incomeId) {
-    if (!window.confirm("Delete this income? This action cannot be undone.")) {
-      return;
-    }
+  setDataError(null);
+
+  try {
+    const { error } = await supabase
+      .from("incomes")
+      .delete()
+      .eq("id", incomeId)
+      .eq("user_id", userId);
+
+    if (error) throw error;
 
     setIncomes((previousIncomes) =>
       previousIncomes.filter((income) => income.id !== incomeId)
@@ -496,7 +670,12 @@ function Dashboard() {
     if (editingIncomeId === incomeId) {
       resetIncomeForm();
     }
+  } catch (error) {
+    console.error("Error deleting income:", error);
+    setDataError(error.message);
   }
+}
+
 
   // =========================================
   // NAVIGATION
@@ -1037,15 +1216,18 @@ function Dashboard() {
               )}
             </article>
           </section>
-        ) : activeTab === "expenses" ? (
-          <ExpenseManagement expenses={expenses} setExpenses={setExpenses} />
-        ) : activeTab === "installments" ? (
-          <InstallmentManagement
-            purchases={installmentPurchases}
-            setPurchases={setInstallmentPurchases}
-            today={today}
-          />
-        ) : activeTab === "budget" ? (
+        ) : activeSection === "expenses" ? (
+          <ExpenseManagement
+           expenses={expenses}
+           setExpenses={setExpenses}
+           userId={userId}/>
+        ) : activeSection === "installments" ? (
+           <InstallmentManagement
+           purchases={installmentPurchases}
+           setPurchases={setInstallmentPurchases}
+           today={today}
+           userId={userId}/>
+        ) : activeSection === "budget" ? (
           <BudgetManagement
             budgetForm={budgetForm}
             setBudgetForm={setBudgetForm}
@@ -1055,19 +1237,19 @@ function Dashboard() {
             budgetProgress={budgetProgress}
             onSaveBudget={handleSaveBudget}
           />
-        ) : activeTab === "upcoming" ? (
+        ) : activeSection === "upcoming" ? (
           <UpcomingPaymentsManagement
-            payments={scheduledPayments}
-            setPayments={setScheduledPayments}
-            recurringExpenses={recurringExpenses}
-            today={today}
-          />
-        ) : activeTab === "recurring" ? (
-          <RecurringExpensesManagement
+           payments={scheduledPayments}
+           setPayments={setScheduledPayments}
+           recurringExpenses={recurringExpenses}
+           today={today}
+           userId={userId}/>
+        ) : activeSection === "recurring" ? (
+            <RecurringExpensesManagement
             recurringExpenses={recurringExpenses}
             setRecurringExpenses={setRecurringExpenses}
             today={today}
-          />
+            userId={userId}/>
         ) : (
           /* =====================================
              OTHER SECTIONS - UNDER DEVELOPMENT
@@ -1205,7 +1387,12 @@ function BudgetManagement({
   );
 }
 
-function InstallmentManagement({ purchases, setPurchases, today }) {
+ function InstallmentManagement({
+  purchases,
+  setPurchases,
+  today,
+  userId,
+  }) {
   const createEmptyForm = () => ({
     description: "",
     totalAmount: "",
@@ -1215,6 +1402,65 @@ function InstallmentManagement({ purchases, setPurchases, today }) {
   });
   const [purchaseForm, setPurchaseForm] = useState(createEmptyForm);
   const [editingPurchaseId, setEditingPurchaseId] = useState(null);
+
+  //==========================================
+// Load Installment Purchases from Supabase
+//==========================================
+React.useEffect(() => {
+  if (!userId) return;
+
+  async function loadInstallmentPurchases() {
+    try {
+      // 1. Buscar compras parceladas
+      const { data: purchasesData, error: purchasesError } = await supabase
+        .from("installment_purchases")
+        .select("*")
+        .eq("user_id", userId)
+        .order("purchase_date", { ascending: false });
+
+      if (purchasesError) throw purchasesError;
+
+      // 2. Buscar parcelas
+      const { data: paymentsData, error: paymentsError } = await supabase
+        .from("installment_payments")
+        .select("*")
+        .eq("user_id", userId)
+        .order("installment_number", { ascending: true });
+
+      if (paymentsError) throw paymentsError;
+
+      // 3. Associar parcelas às respectivas compras
+      const formattedPurchases = (purchasesData || []).map((purchase) => {
+        const purchasePayments = (paymentsData || []).filter(
+          (payment) => payment.purchase_id === purchase.id
+        );
+
+        return {
+          id: purchase.id,
+          description: purchase.description,
+          totalAmount: Number(purchase.total_amount),
+          installmentsCount: purchase.installment_count,
+          firstPaymentDate: purchasePayments.length
+            ? purchasePayments.sort(
+                (a, b) => a.installment_number - b.installment_number
+              )[0].due_date
+            : purchase.purchase_date,
+          paymentMethod: purchase.payment_method,
+          paidInstallments: purchasePayments
+            .filter((payment) => payment.is_paid)
+            .map((payment) => payment.installment_number),
+        };
+      });
+
+      setPurchases(formattedPurchases);
+    } catch (error) {
+      console.error("Error loading installment purchases:", error);
+      alert(error.message);
+    }
+  }
+
+  loadInstallmentPurchases();
+}, [userId, setPurchases]);
 
   const formatCurrency = (value) =>
     Number(value).toLocaleString("pt-BR", {
@@ -1272,69 +1518,292 @@ function InstallmentManagement({ purchases, setPurchases, today }) {
     setEditingPurchaseId(null);
   }
 
-  function handleSavePurchase(event) {
-    event.preventDefault();
-    const count = Number(purchaseForm.installmentsCount);
-    const total = Number(purchaseForm.totalAmount);
-    if (!Number.isInteger(count) || count < 2 || count > 48 || total <= 0) return;
+  async function handleSavePurchase(event) {
+  event.preventDefault();
+
+  if (!userId) {
+    alert("User not authenticated.");
+    return;
+  }
+
+  const count = Number(purchaseForm.installmentsCount);
+  const total = Number(purchaseForm.totalAmount);
+
+  if (
+    !Number.isInteger(count) ||
+    count < 2 ||
+    count > 48 ||
+    total <= 0 ||
+    !purchaseForm.description.trim() ||
+    !purchaseForm.firstPaymentDate
+  ) {
+    alert("Please check the purchase information.");
+    return;
+  }
+
+  const purchaseData = {
+    user_id: userId,
+    description: purchaseForm.description.trim(),
+    total_amount: total,
+    installment_count: count,
+    payment_method: purchaseForm.paymentMethod,
+    purchase_date: purchaseForm.firstPaymentDate,
+  };
+
+  try {
+    let purchaseId;
+    let previousPaidInstallments = [];
+
+    if (editingPurchaseId) {
+      
+      const { data: previousPayments, error: paymentsLoadError } =
+        await supabase
+          .from("installment_payments")
+          .select("installment_number, is_paid, paid_at")
+          .eq("purchase_id", editingPurchaseId)
+          .eq("user_id", userId);
+
+      if (paymentsLoadError) throw paymentsLoadError;
+
+      previousPaidInstallments = previousPayments || [];
+      purchaseId = editingPurchaseId;
+
+      
+      const { error: purchaseError } = await supabase
+        .from("installment_purchases")
+        .update(purchaseData)
+        .eq("id", purchaseId)
+        .eq("user_id", userId);
+
+      if (purchaseError) throw purchaseError;
+    } else {
+     
+      const { data: newPurchase, error: purchaseError } = await supabase
+        .from("installment_purchases")
+        .insert(purchaseData)
+        .select()
+        .single();
+
+      if (purchaseError) throw purchaseError;
+
+      purchaseId = newPurchase.id;
+    }
+
+    
+    const paidNumbers = previousPaidInstallments
+      .filter((payment) => payment.is_paid)
+      .map((payment) => payment.installment_number);
+
+    const schedule = buildInstallments({
+      ...purchaseForm,
+      totalAmount: total,
+      installmentsCount: count,
+      paidInstallments: paidNumbers,
+    });
+
+    
+    const paymentRows = schedule.map((installment) => {
+      const previousPayment = previousPaidInstallments.find(
+        (payment) => payment.installment_number === installment.number
+      );
+
+      return {
+        user_id: userId,
+        purchase_id: purchaseId,
+        installment_number: installment.number,
+        amount: installment.amount,
+        due_date: installment.date,
+        is_paid: previousPayment?.is_paid || false,
+        paid_at: previousPayment?.is_paid
+          ? previousPayment.paid_at
+          : null,
+      };
+    });
+
+  
+    const { error: savePaymentsError } = await supabase
+      .from("installment_payments")
+      .upsert(paymentRows, {
+        onConflict: "purchase_id,installment_number",
+      });
+
+    if (savePaymentsError) throw savePaymentsError;
+
+  
+    const { error: deleteExtraError } = await supabase
+      .from("installment_payments")
+      .delete()
+      .eq("purchase_id", purchaseId)
+      .eq("user_id", userId)
+      .gt("installment_number", count);
+
+    if (deleteExtraError) throw deleteExtraError;
+
+    const updatedPurchase = {
+      id: purchaseId,
+      description: purchaseForm.description.trim(),
+      totalAmount: total,
+      installmentsCount: count,
+      firstPaymentDate: purchaseForm.firstPaymentDate,
+      paymentMethod: purchaseForm.paymentMethod,
+      paidInstallments: paidNumbers.filter((number) => number <= count),
+    };
 
     if (editingPurchaseId) {
       setPurchases((previous) =>
         previous.map((purchase) =>
-          purchase.id === editingPurchaseId
-            ? {
-                ...purchase,
-                ...purchaseForm,
-                paidInstallments: purchase.paidInstallments || [],
-              }
-            : purchase
+          purchase.id === purchaseId ? updatedPurchase : purchase
         )
       );
     } else {
-      setPurchases((previous) => [
-        ...previous,
-        { id: crypto.randomUUID(), ...purchaseForm, paidInstallments: [] },
-      ]);
+      setPurchases((previous) => [...previous, updatedPurchase]);
     }
-    resetForm();
-  }
 
+    resetForm();
+
+    alert(
+      editingPurchaseId
+        ? "Purchase updated successfully!"
+        : "Purchase and installments saved successfully!"
+    );
+  } catch (error) {
+    console.error("Error saving installment purchase:", error);
+    alert(error.message);
+  }
+  
+}
+
+
+  // EDIT PURCHASE
   function handleEditPurchase(purchase) {
     setPurchaseForm({
       description: purchase.description,
       totalAmount: String(purchase.totalAmount),
       installmentsCount: String(purchase.installmentsCount),
       firstPaymentDate: purchase.firstPaymentDate,
-      paymentMethod: purchase.paymentMethod,
+      paymentMethod: purchase.paymentMethod || "Credit card",
     });
+
     setEditingPurchaseId(purchase.id);
-    document.getElementById("installment-description")?.focus();
   }
 
-  function handleDeletePurchase(purchaseId) {
+  // DELETE PURCHASE
+  async function handleDeletePurchase(purchaseId) {
     if (
       !window.confirm(
         "Delete this installment purchase and all its scheduled payments?"
       )
-    )
+    ) {
       return;
-    setPurchases((previous) =>
-      previous.filter((purchase) => purchase.id !== purchaseId)
-    );
-    if (editingPurchaseId === purchaseId) resetForm();
+    }
+
+    if (!userId) {
+      alert("User not authenticated.");
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from("installment_purchases")
+        .delete()
+        .eq("id", purchaseId)
+        .eq("user_id", userId)
+        .select("id")
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (!data) {
+        throw new Error(
+          "Purchase not found or you do not have permission to delete it."
+        );
+      }
+
+      setPurchases((previous) =>
+        previous.filter((purchase) => purchase.id !== purchaseId)
+      );
+
+      if (editingPurchaseId === purchaseId) {
+        resetForm();
+      }
+
+      alert("Purchase deleted successfully!");
+    } catch (error) {
+      console.error("Error deleting installment purchase:", error);
+      alert(error.message);
+    }
   }
 
-  function toggleInstallmentPaid(purchaseId, installmentNumber) {
-    setPurchases((previous) =>
-      previous.map((purchase) => {
-        if (purchase.id !== purchaseId) return purchase;
-        const paid = new Set(purchase.paidInstallments || []);
-        if (paid.has(installmentNumber)) paid.delete(installmentNumber);
-        else paid.add(installmentNumber);
-        return { ...purchase, paidInstallments: [...paid] };
-      })
+  // MARK INSTALLMENT AS PAID / UNDO
+  async function toggleInstallmentPaid(purchaseId, installmentNumber) {
+    if (!userId) {
+      alert("User not authenticated.");
+      return;
+    }
+
+    const purchase = purchases.find(
+      (item) => item.id === purchaseId
     );
+
+    if (!purchase) {
+      alert("Purchase not found.");
+      return;
+    }
+
+    const isCurrentlyPaid = (
+      purchase.paidInstallments || []
+    ).includes(installmentNumber);
+
+    const newPaidStatus = !isCurrentlyPaid;
+
+    try {
+      const { data, error } = await supabase
+        .from("installment_payments")
+        .update({
+          is_paid: newPaidStatus,
+          paid_at: newPaidStatus
+            ? new Date().toISOString()
+            : null,
+        })
+        .eq("purchase_id", purchaseId)
+        .eq("installment_number", installmentNumber)
+        .eq("user_id", userId)
+        .select("id")
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (!data) {
+        throw new Error(
+          "Installment not found. Please reload and try again."
+        );
+      }
+
+      setPurchases((previous) =>
+        previous.map((item) => {
+          if (item.id !== purchaseId) return item;
+
+          const paid = new Set(item.paidInstallments || []);
+
+          if (newPaidStatus) {
+            paid.add(installmentNumber);
+          } else {
+            paid.delete(installmentNumber);
+          }
+
+          return {
+            ...item,
+            paidInstallments: [...paid],
+          };
+        })
+      );
+
+    } catch (error) {
+      console.error("Error updating installment payment:", error);
+      alert(error.message);
+    }
   }
+
 
   return (
     <section className="dashboard-content income-content installment-content">
@@ -1603,11 +2072,13 @@ function InstallmentManagement({ purchases, setPurchases, today }) {
   );
 }
 
+
 function UpcomingPaymentsManagement({
   payments,
   setPayments,
   recurringExpenses,
   today,
+  userId,
 }) {
   const createEmptyForm = () => ({
     description: "",
@@ -1615,8 +2086,152 @@ function UpcomingPaymentsManagement({
     date: today,
     paymentMethod: "",
   });
+
   const [paymentForm, setPaymentForm] = useState(createEmptyForm);
   const [editingPaymentId, setEditingPaymentId] = useState(null);
+
+  // RESET FORM
+  function resetForm() {
+    setPaymentForm(createEmptyForm());
+    setEditingPaymentId(null);
+  }
+
+  // EDIT PAYMENT
+  function handleEditPayment(payment) {
+    setPaymentForm({
+      description: payment.description,
+      amount: String(payment.amount),
+      date: payment.date,
+      paymentMethod: payment.paymentMethod || "",
+    });
+
+    setEditingPaymentId(payment.id);
+  }
+
+  // SAVE OR UPDATE PAYMENT
+  async function handleSavePayment(event) {
+    event.preventDefault();
+
+    if (!userId) {
+      alert("User not authenticated.");
+      return;
+    }
+
+    const amount = Number(paymentForm.amount);
+
+    if (
+      !paymentForm.description.trim() ||
+      amount <= 0 ||
+      !paymentForm.date
+    ) {
+      alert("Please check the payment information.");
+      return;
+    }
+
+    const paymentData = {
+      user_id: userId,
+      description: paymentForm.description.trim(),
+      amount,
+      due_date: paymentForm.date,
+      payment_method: paymentForm.paymentMethod || null,
+    };
+
+    try {
+      if (editingPaymentId) {
+        const { data, error } = await supabase
+          .from("scheduled_payments")
+          .update(paymentData)
+          .eq("id", editingPaymentId)
+          .eq("user_id", userId)
+          .select()
+          .single();
+
+        if (error) throw error;
+
+        const updatedPayment = {
+          ...data,
+          date: data.due_date,
+          paymentMethod: data.payment_method || "",
+        };
+
+        setPayments((previous) =>
+          previous.map((payment) =>
+            payment.id === editingPaymentId
+              ? updatedPayment
+              : payment
+          )
+        );
+
+        alert("Payment updated successfully!");
+      } else {
+        const { data, error } = await supabase
+          .from("scheduled_payments")
+          .insert(paymentData)
+          .select()
+          .single();
+
+        if (error) throw error;
+
+        const newPayment = {
+          ...data,
+          date: data.due_date,
+          paymentMethod: data.payment_method || "",
+        };
+
+        setPayments((previous) => [...previous, newPayment]);
+
+        alert("Payment saved successfully!");
+      }
+
+      resetForm();
+    } catch (error) {
+      console.error("Error saving scheduled payment:", error);
+      alert(error.message);
+    }
+  }
+
+  // DELETE PAYMENT
+  async function handleDeletePayment(paymentId) {
+    if (!window.confirm("Delete this scheduled payment?")) {
+      return;
+    }
+
+    if (!userId) {
+      alert("User not authenticated.");
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from("scheduled_payments")
+        .delete()
+        .eq("id", paymentId)
+        .eq("user_id", userId)
+        .select("id")
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (!data) {
+        throw new Error("Payment not found or you do not have permission to delete it.");
+      }
+
+      setPayments((previous) =>
+        previous.filter((payment) => payment.id !== paymentId)
+      );
+
+      if (editingPaymentId === paymentId) {
+        resetForm();
+      }
+
+      alert("Payment deleted successfully!");
+    } catch (error) {
+      console.error("Error deleting scheduled payment:", error);
+      alert(error.message);
+    }
+  }
+
+  // SORT PAYMENTS
   const sortedPayments = [
     ...payments,
     ...recurringExpenses.map((expense) => ({
@@ -1625,57 +2240,6 @@ function UpcomingPaymentsManagement({
       isRecurring: true,
     })),
   ].sort((a, b) => a.date.localeCompare(b.date));
-
-  function resetForm() {
-    setPaymentForm(createEmptyForm());
-    setEditingPaymentId(null);
-  }
-
-  function handleSavePayment(event) {
-    event.preventDefault();
-
-    if (editingPaymentId) {
-      setPayments((previousPayments) =>
-        previousPayments.map((payment) =>
-          payment.id === editingPaymentId ? { ...payment, ...paymentForm } : payment
-        )
-      );
-    } else {
-      setPayments((previousPayments) => [
-        ...previousPayments,
-        { id: crypto.randomUUID(), ...paymentForm },
-      ]);
-    }
-
-    resetForm();
-  }
-
-  function handleEditPayment(payment) {
-    setPaymentForm({
-      description: payment.description,
-      amount: payment.amount,
-      date: payment.date,
-      paymentMethod: payment.paymentMethod,
-    });
-    setEditingPaymentId(payment.id);
-    document.getElementById("scheduled-payment-description")?.focus();
-  }
-
-  function handleDeletePayment(paymentId) {
-    if (
-      !window.confirm("Delete this scheduled payment? This action cannot be undone.")
-    ) {
-      return;
-    }
-
-    setPayments((previousPayments) =>
-      previousPayments.filter((payment) => payment.id !== paymentId)
-    );
-
-    if (editingPaymentId === paymentId) {
-      resetForm();
-    }
-  }
 
   return (
     <section className="dashboard-content income-content">
@@ -1718,6 +2282,7 @@ function UpcomingPaymentsManagement({
               required
             />
           </div>
+
           <div className="income-field">
             <label htmlFor="scheduled-payment-amount">Amount (R$)</label>
             <input
@@ -1728,11 +2293,15 @@ function UpcomingPaymentsManagement({
               placeholder="0.00"
               value={paymentForm.amount}
               onChange={(event) =>
-                setPaymentForm({ ...paymentForm, amount: event.target.value })
+                setPaymentForm({
+                  ...paymentForm,
+                  amount: event.target.value,
+                })
               }
               required
             />
           </div>
+
           <div className="income-field">
             <label htmlFor="scheduled-payment-date">Payment date</label>
             <input
@@ -1740,11 +2309,15 @@ function UpcomingPaymentsManagement({
               type="date"
               value={paymentForm.date}
               onChange={(event) =>
-                setPaymentForm({ ...paymentForm, date: event.target.value })
+                setPaymentForm({
+                  ...paymentForm,
+                  date: event.target.value,
+                })
               }
               required
             />
           </div>
+
           <div className="income-field">
             <label htmlFor="scheduled-payment-method">Payment method</label>
             <select
@@ -1767,6 +2340,7 @@ function UpcomingPaymentsManagement({
               <option value="Other">Other</option>
             </select>
           </div>
+
           <div className="income-form-actions expense-form-actions">
             {editingPaymentId && (
               <button
@@ -1777,6 +2351,7 @@ function UpcomingPaymentsManagement({
                 Cancel
               </button>
             )}
+
             <button type="submit" className="add-payment-button">
               {editingPaymentId ? "Save Changes" : "+ Schedule Payment"}
             </button>
@@ -1808,6 +2383,7 @@ function UpcomingPaymentsManagement({
                   <div className="payment-record-icon">
                     <Icon type="calendar" />
                   </div>
+
                   <div className="income-record-info">
                     <strong>{payment.description}</strong>
                     <span>
@@ -1815,6 +2391,7 @@ function UpcomingPaymentsManagement({
                       {new Date(`${payment.date}T12:00:00`).toLocaleDateString("pt-BR")}
                     </span>
                   </div>
+
                   <div className="payment-record-status">
                     <span
                       className={`payment-status ${status
@@ -1823,6 +2400,7 @@ function UpcomingPaymentsManagement({
                     >
                       {status}
                     </span>
+
                     <strong className="payment-record-amount">
                       {Number(payment.amount).toLocaleString("pt-BR", {
                         style: "currency",
@@ -1830,6 +2408,7 @@ function UpcomingPaymentsManagement({
                       })}
                     </strong>
                   </div>
+
                   {payment.isRecurring ? (
                     <span className="recurring-payment-label">Monthly</span>
                   ) : (
@@ -1841,6 +2420,7 @@ function UpcomingPaymentsManagement({
                       >
                         Edit
                       </button>
+
                       <button
                         type="button"
                         onClick={() => handleDeletePayment(payment.id)}
@@ -1866,10 +2446,12 @@ function UpcomingPaymentsManagement({
   );
 }
 
+
 function RecurringExpensesManagement({
   recurringExpenses,
   setRecurringExpenses,
   today,
+  userId,
 }) {
   const createEmptyForm = () => ({
     description: "",
@@ -1898,34 +2480,88 @@ function RecurringExpensesManagement({
     setEditingRecurringId(null);
   }
 
-  function handleSaveRecurringExpense(event) {
-    event.preventDefault();
-    const totalOccurrences = recurringForm.totalOccurrences
-      ? Number(recurringForm.totalOccurrences)
-      : null;
+  async function handleSaveRecurringExpense(event) {
+  event.preventDefault();
 
+  if (!userId) {
+    alert("User not authenticated.");
+    return;
+  }
+
+  const totalOccurrences = recurringForm.totalOccurrences
+    ? Number(recurringForm.totalOccurrences)
+    : null;
+
+  const expenseData = {
+    user_id: userId,
+    description: recurringForm.description.trim(),
+    amount: Number(recurringForm.amount),
+    category: recurringForm.category,
+    payment_method: recurringForm.paymentMethod,
+    frequency: "monthly",
+    next_due_date: recurringForm.nextDueDate,
+    total_occurrences: totalOccurrences,
+    day_of_month: Number(recurringForm.dayOfMonth),
+    is_active: true,
+  };
+
+  try {
     if (editingRecurringId) {
+      const { data, error } = await supabase
+        .from("recurring_expenses")
+        .update(expenseData)
+        .eq("id", editingRecurringId)
+        .eq("user_id", userId)
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      const formattedExpense = {
+        ...data,
+        nextDueDate: data.next_due_date,
+        totalOccurrences: data.total_occurrences,
+        occurrencesCreated: data.occurrences_created,
+        dayOfMonth: data.day_of_month,
+        paymentMethod: data.payment_method,
+      };
+
       setRecurringExpenses((previousExpenses) =>
         previousExpenses.map((expense) =>
-          expense.id === editingRecurringId
-            ? { ...expense, ...recurringForm, totalOccurrences }
-            : expense
+          expense.id === editingRecurringId ? formattedExpense : expense
         )
       );
     } else {
+      const { data, error } = await supabase
+        .from("recurring_expenses")
+        .insert({
+          ...expenseData,
+          occurrences_created: 0,
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+
       setRecurringExpenses((previousExpenses) => [
         ...previousExpenses,
         {
-          id: crypto.randomUUID(),
-          ...recurringForm,
-          totalOccurrences,
-          occurrencesCreated: 0,
+          ...data,
+          nextDueDate: data.next_due_date,
+          totalOccurrences: data.total_occurrences,
+          occurrencesCreated: data.occurrences_created,
+          dayOfMonth: data.day_of_month,
+          paymentMethod: data.payment_method,
         },
       ]);
     }
 
     resetForm();
+  } catch (error) {
+    console.error("Error saving recurring expense:", error);
+    alert(error.message);
   }
+}
 
   function handleEditRecurringExpense(expense) {
     setRecurringForm({
@@ -1943,14 +2579,36 @@ function RecurringExpensesManagement({
     document.getElementById("recurring-expense-description")?.focus();
   }
 
-  function handleDeleteRecurringExpense(expenseId) {
-    if (
-      !window.confirm(
-        "Stop this recurring expense? Expenses already generated will remain in your records."
-      )
-    ) {
-      return;
-    }
+  async function handleDeleteRecurringExpense(expenseId) {
+  if (
+    !window.confirm(
+      "Excluir esta despesa recorrente? As despesas já geradas serão mantidas no seu histórico."
+    )
+  ) {
+    return;
+  }
+
+  if (!userId) {
+    alert("Usuário não autenticado.");
+    return;
+  }
+
+  try {
+    const { error: expensesError } = await supabase
+      .from("expenses")
+      .update({ recurring_expense_id: null })
+      .eq("recurring_expense_id", expenseId)
+      .eq("user_id", userId);
+
+    if (expensesError) throw expensesError;
+
+    const { error: recurringError } = await supabase
+      .from("recurring_expenses")
+      .delete()
+      .eq("id", expenseId)
+      .eq("user_id", userId);
+
+    if (recurringError) throw recurringError;
 
     setRecurringExpenses((previousExpenses) =>
       previousExpenses.filter((expense) => expense.id !== expenseId)
@@ -1959,7 +2617,11 @@ function RecurringExpensesManagement({
     if (editingRecurringId === expenseId) {
       resetForm();
     }
+  } catch (error) {
+    console.error("Error deleting recurring expense:", error);
+    alert(error.message);
   }
+}
 
   return (
     <section className="dashboard-content income-content recurring-content">
@@ -2154,8 +2816,8 @@ function RecurringExpensesManagement({
                 Cancel
               </button>
             )}
-            <button type="submit" className="add-recurring-button">
-              {editingRecurringId ? "Save Changes" : "+ Add Recurring Expense"}
+            <button type="submit" className="add-income-button">
+             {editingRecurringId ? "Save Changes" : "+ Add Recurring Expense"}
             </button>
           </div>
         </form>
@@ -2239,7 +2901,11 @@ function RecurringExpensesManagement({
   );
 }
 
-function ExpenseManagement({ expenses, setExpenses }) {
+//====================================================
+// EXPENSE MANAGEMENT COMPONENT  
+//====================================================
+
+function ExpenseManagement({ expenses, setExpenses, userId }) {
   const createEmptyForm = () => ({
     amount: "",
     description: "",
@@ -2247,8 +2913,10 @@ function ExpenseManagement({ expenses, setExpenses }) {
     date: new Date().toISOString().slice(0, 10),
     paymentMethod: "",
   });
+
   const [expenseForm, setExpenseForm] = useState(createEmptyForm);
   const [editingExpenseId, setEditingExpenseId] = useState(null);
+
   const totalExpenses = expenses.reduce(
     (total, expense) => total + Number(expense.amount),
     0
@@ -2258,49 +2926,102 @@ function ExpenseManagement({ expenses, setExpenses }) {
     setExpenseForm(createEmptyForm());
     setEditingExpenseId(null);
   }
-
-  function handleSaveExpense(event) {
+  
+  async function handleSaveExpense(event) {
     event.preventDefault();
 
-    if (editingExpenseId) {
-      setExpenses((previousExpenses) =>
-        previousExpenses.map((expense) =>
-          expense.id === editingExpenseId ? { ...expense, ...expenseForm } : expense
-        )
-      );
-    } else {
-      setExpenses((previousExpenses) => [
-        ...previousExpenses,
-        { id: crypto.randomUUID(), ...expenseForm },
-      ]);
+    if (!userId) {
+      alert("User not authenticated.");
+      return;
     }
 
-    resetForm();
+    const expenseData = {
+      user_id: userId,
+      description: expenseForm.description,
+      amount: Number(expenseForm.amount),
+      category: expenseForm.category || null,
+      date: expenseForm.date,
+      payment_method: expenseForm.paymentMethod,
+    };
+
+    try {
+      if (editingExpenseId) {
+        const { data, error } = await supabase
+          .from("expenses")
+          .update(expenseData)
+          .eq("id", editingExpenseId)
+          .eq("user_id", userId)
+          .select()
+          .single();
+
+        if (error) throw error;
+
+        setExpenses((previousExpenses) =>
+          previousExpenses.map((expense) =>
+            expense.id === editingExpenseId
+              ? { ...data, paymentMethod: data.payment_method }
+              : expense
+          )
+        );
+      } else {
+        const { data, error } = await supabase
+          .from("expenses")
+          .insert(expenseData)
+          .select()
+          .single();
+
+        if (error) throw error;
+
+        setExpenses((previousExpenses) => [
+          { ...data, paymentMethod: data.payment_method },
+          ...previousExpenses,
+        ]);
+      }
+
+      resetForm();
+    } catch (error) {
+      console.error("Error saving expense:", error);
+      alert(error.message);
+    }
   }
 
   function handleEditExpense(expense) {
     setExpenseForm({
-      amount: expense.amount,
+      amount: String(expense.amount),
       description: expense.description,
-      category: expense.category,
+      category: expense.category || "",
       date: expense.date,
-      paymentMethod: expense.paymentMethod,
+      paymentMethod: expense.paymentMethod || expense.payment_method || "",
     });
+
     setEditingExpenseId(expense.id);
     document.getElementById("expense-description")?.focus();
   }
 
-  function handleDeleteExpense(expenseId) {
+  async function handleDeleteExpense(expenseId) {
     if (!window.confirm("Delete this expense? This action cannot be undone.")) {
       return;
     }
 
-    setExpenses((previousExpenses) =>
-      previousExpenses.filter((expense) => expense.id !== expenseId)
-    );
+    try {
+      const { error } = await supabase
+        .from("expenses")
+        .delete()
+        .eq("id", expenseId)
+        .eq("user_id", userId);
 
-    if (editingExpenseId === expenseId) {
-      resetForm();
+      if (error) throw error;
+
+      setExpenses((previousExpenses) =>
+        previousExpenses.filter((expense) => expense.id !== expenseId)
+      );
+
+      if (editingExpenseId === expenseId) {
+        resetForm();
+      }
+    } catch (error) {
+      console.error("Error deleting expense:", error);
+      alert(error.message);
     }
   }
 
