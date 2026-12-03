@@ -22,9 +22,11 @@ const COLORS = [
   "#218653", "#9a6a1e", "#8493a1", "#a84747", "#45647d",
 ];
 
+// Formats a numeric value as Brazilian currency for report labels and tooltips.
 const brl = (v) =>
   Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
+// Displays category spending and monthly expense comparison charts.
 export default function Reports() {
   const [categoryData, setCategoryData] = useState([]);
   const [monthlyData, setMonthlyData] = useState([]);
